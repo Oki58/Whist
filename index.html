@@ -12,15 +12,15 @@
 <meta name="apple-mobile-web-app-title" content="Whist">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icons/favicon-64.png">
-<link rel="preload" href="fonts/libre-franklin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon-64.png">
+<link rel="preload" href="libre-franklin-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-@font-face{font-family:"Pinyon Script";src:url(fonts/pinyon-script.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Libre Franklin";src:url(fonts/libre-franklin-400.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Libre Franklin";src:url(fonts/libre-franklin-500.woff2) format("woff2");font-weight:500;font-display:swap}
-@font-face{font-family:"Libre Franklin";src:url(fonts/libre-franklin-600.woff2) format("woff2");font-weight:600;font-display:swap}
-@font-face{font-family:"Libre Franklin";src:url(fonts/libre-franklin-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Pinyon Script";src:url(pinyon-script.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Libre Franklin";src:url(libre-franklin-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Libre Franklin";src:url(libre-franklin-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Libre Franklin";src:url(libre-franklin-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Libre Franklin";src:url(libre-franklin-700.woff2) format("woff2");font-weight:700;font-display:swap}
 *{box-sizing:border-box}
 :root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);color-scheme:light}
 body{margin:0;font-size:15px}
@@ -126,6 +126,10 @@ table.sheet{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100
 .addrow{display:flex;gap:8px;margin-top:10px}
 input[type=text],select,textarea{font:16px var(--font-ui);border:1px solid var(--line-strong);border-radius:8px;padding:9px 10px;background:var(--card);color:var(--ink);min-width:0}
 .addrow input{flex:1}
+.mic{display:inline-grid;place-items:center;padding:0 12px}
+.mic.on{background:var(--red);color:#fff;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
 .seat{list-style:none;padding:0;margin:0;display:grid;gap:6px;counter-reset:s}
 .seat li{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
 .seat li::before{counter-increment:s;content:counter(s);width:20px;color:var(--muted);font-weight:700;text-align:center}
@@ -182,7 +186,7 @@ select.full{width:100%}
 </div>
 <div id="overlay"></div>
 
-<script src="lib/qrcode.js"></script>
+<script src="qrcode.js"></script>
 <script type="module">
 const FB="https://www.gstatic.com/firebasejs/10.12.2/";
 const FIREBASE_CONFIG={
@@ -293,6 +297,10 @@ function validGame(g){ return g && typeof g.id==="string" && Array.isArray(g.pla
 /* ---------- speech ---------- */
 let sayTimer=null;
 function sayLater(text,ms){ clearTimeout(sayTimer); sayTimer=setTimeout(()=>say(text),ms); }
+function dealText(G){
+  const rd=G.rounds[G.cur], d=G.players[dealerOf(G,G.cur)];
+  return ["Es gibt "+d+".", "In dieser Runde "+(rd.cards===1?"wird eine Karte":"werden "+rd.cards+" Karten")+" ausgeteilt."];
+}
 function joinNames(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" und "+a[a.length-1]; }
 function pts(v){ return (v<0?"minus "+Math.abs(v):String(v))+" Punkten"; }
 function leaderText(G){
@@ -304,22 +312,56 @@ function diffText(d){ const n=Math.abs(d), w=d>0?"zu viel":"zu wenig";
   return n===1?"Es ist ein Stich "+w+" angesagt":"Es sind "+n+" Stiche "+w+" angesagt"; }
 function say(text){
   clearTimeout(sayTimer);
-  if(!text || !S.speak || !("speechSynthesis" in window)) return;
-  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="de-DE";
-    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith("de")); if(v) u.voice=v;
-    speechSynthesis.speak(u);}catch(e){}
+  const parts=(Array.isArray(text)?text:[text]).filter(Boolean);
+  if(!parts.length || !S.speak || !("speechSynthesis" in window)) return;
+  try{ speechSynthesis.cancel();
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith("de"));
+    parts.forEach(t=>{ const u=new SpeechSynthesisUtterance(t); u.lang="de-DE"; if(v) u.voice=v; speechSynthesis.speak(u); });
+  }catch(e){}
 }
 let wake=null;
 async function keepAwake(){ try{ if(navigator.wakeLock && !wake && document.visibilityState==="visible"){ wake=await navigator.wakeLock.request("screen"); wake.addEventListener("release",()=>{wake=null}); } }catch(e){} }
 document.addEventListener("visibilitychange",()=>{ if(S.G && S.G.phase!=="done") keepAwake(); });
+
+/* ---------- Spracheingabe für Namen ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+function capName(w){ return w.split(/([\s-])/).map(x=>x&&/[a-zäöüß]/i.test(x[0])?x[0].toLocaleUpperCase("de-DE")+x.slice(1):x).join(""); }
+function addSpokenNames(text){
+  const st=S.setup, known=knownPlayers().map(k=>k.name);
+  let parts=text.replace(/[.!?]/g,",").split(/\s*(?:,|;|\bund\b|\bsowie\b|\bplus\b)\s*/i).map(x=>x.trim()).filter(Boolean);
+  // ohne Trennwörter: in einzelne Wörter zerlegen, bekannte Doppelnamen aber zusammenlassen
+  parts=parts.flatMap(p=>{ if(!/\s/.test(p)||known.some(k=>k.toLowerCase()===p.toLowerCase())) return [p];
+    const w=p.split(/\s+/), out=[]; for(let i=0;i<w.length;i++){ const two=w[i]+" "+(w[i+1]||""); if(w[i+1]&&known.some(k=>k.toLowerCase()===two.toLowerCase())){ out.push(two); i++; } else out.push(w[i]); } return out; });
+  const added=[];
+  parts.forEach(p=>{ if(st.players.length>=MAX_P) return;
+    const k=known.find(x=>x.toLowerCase()===p.toLowerCase()), name=k||capName(p);
+    if(name.length>24||st.players.some(x=>x.toLowerCase()===name.toLowerCase())) return;
+    st.players.push(name); added.push(name); });
+  LS.set("whist.setup",st);
+  toast(added.length?"Hinzugefügt: "+added.join(", "):"Keinen neuen Namen erkannt");
+  render();
+}
+function listenNames(){
+  if(!SR) return;
+  if(S.rec){ try{S.rec.stop()}catch(e){} return; }
+  const r=new SR(); r.lang="de-DE"; r.interimResults=false; r.continuous=false; r.maxAlternatives=1;
+  let got=false;
+  r.onresult=e=>{ got=true; addSpokenNames(Array.from(e.results).map(x=>x[0].transcript).join(", ")); };
+  r.onerror=e=>{ toast(e.error==="not-allowed"||e.error==="service-not-allowed"?"Mikrofon ist für diese Seite nicht erlaubt":e.error==="no-speech"?"Nichts gehört – bitte nochmal":"Spracheingabe nicht verfügbar"); };
+  r.onend=()=>{ S.rec=null; render(); };
+  S.rec=r;
+  try{ if("speechSynthesis" in window) speechSynthesis.cancel(); r.start(); }catch(e){ S.rec=null; toast("Spracheingabe nicht verfügbar"); }
+  render();
+}
 
 /* ---------- game actions ---------- */
 function newId(){ return "g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function startGame(){
   const ps=S.setup.players; if(ps.length<MIN_P||ps.length>MAX_P) return;
   const names=LS.get("whist.names",[]); ps.forEach(n=>{ if(!names.some(x=>x.toLowerCase()===n.toLowerCase())) names.push(n) }); LS.set("whist.names",names);
-  S.G={id:newId(),startedAt:Date.now(),players:ps.slice(),dealer0:Math.min(S.setup.dealer,ps.length-1),rounds:buildRounds(ps.length),cur:0,phase:"deal"};
-  persist(); keepAwake(); render(); scrollToCur();
+  const dealer0=Math.floor(Math.random()*ps.length);
+  S.G={id:newId(),startedAt:Date.now(),players:ps.slice(),dealer0,rounds:buildRounds(ps.length),cur:0,phase:"deal",drawn:true};
+  persist(); keepAwake(); say(dealText(S.G)); render(); scrollToCur();
 }
 function curRound(){ return S.G.rounds[S.G.cur]; }
 function beginBidding(){ S.G.phase="bid"; persist(); render(); scrollToCur(); }
@@ -350,7 +392,7 @@ function finishRound(){
     const w=r.filter(x=>x.rank===1);
     sayLater("Spiel beendet. "+(w.length===1?"Gewonnen hat ":"Gewonnen haben ")+joinNames(w.map(x=>x.name))+" mit "+pts(w[0].total),5000);
   } else {
-    G.cur++; G.phase="deal"; persist(); sayLater(leaderText(G),5000);
+    G.cur++; G.phase="deal"; persist(); sayLater([leaderText(G)].concat(dealText(G)),5000);
   }
   render(); scrollToCur();
 }
@@ -369,9 +411,10 @@ function trumpMark(rd){ if(rd.noTrump) return '<span class="nt">oT</span>'; retu
 function sheet(G,live){
   const n=G.players.length, cum=cumulative(G), lead=leaders(G);
   const lc=p=>lead.includes(p)?(lead.length===1?"lead":"tie"):"";
+  const rowLead=r=>{ const c=cum[r]; if(!c) return ()=>""; const mx=Math.max(...c), k=c.filter(v=>v===mx).length; return p=>c[p]===mx?(k===1?"lead":"tie"):""; };
   let h='<div class="sheetwrap"><table class="sheet"><thead><tr><th class="rc" rowspan="2">Karten</th>';
   G.players.forEach((nm,p)=>{ h+=`<th class="pn g0 ${lc(p)}" colspan="3" title="${esc(nm)}">${esc(nm)}</th>`; });
-  h+='</tr><tr>'; G.players.forEach((_,p)=>{ h+=`<th class="sub g0 ${lc(p)}">A</th><th class="sub ${lc(p)}">G</th><th class="sub ${lc(p)}">Pkt</th>`; });
+  h+='</tr><tr>'; G.players.forEach(()=>{ h+=`<th class="sub g0">A</th><th class="sub">G</th><th class="sub">Pkt</th>`; });
   h+='</tr></thead><tbody>';
   G.rounds.forEach((rd,r)=>{
     const isCur=live && r===G.cur && G.phase!=="done";
@@ -379,10 +422,11 @@ function sheet(G,live){
     const showT=rd.done || (isCur && G.phase==="play");
     const d=dealerOf(G,r), past=!live || r<=G.cur;
     h+=`<tr class="${isCur?"cur":""} ${sec?"sec":""}"><td class="rc">${rd.cards}${trumpMark(rd)}</td>`;
+    const rl=rowLead(r);
     for(let p=0;p<n;p++){
       const b=rd.bids[p], t=rd.tricks[p];
       const gcls=rd.done?(b===t?"hit":"miss"):"";
-      h+=`<td class="g0 ${lc(p)} ${past&&p===d?"dl":""}">${b==null?"":b}</td><td class="${lc(p)} ${gcls}">${showT?t:""}</td><td class="pt ${lc(p)}">${cum[r]?cum[r][p]:""}</td>`;
+      h+=`<td class="g0 ${past&&p===d?"dl":""}">${b==null?"":b}</td><td class="${gcls}">${showT?t:""}</td><td class="pt ${rl(p)}">${cum[r]?cum[r][p]:""}</td>`;
     }
     h+='</tr>';
   });
@@ -420,9 +464,9 @@ function renderPanel(){
   let h="";
   if(G.phase==="deal"){
     h=`<div class="plabel"><span>${G.cur===0?"Spielbeginn":"Runde "+G.cur+" beendet"}</span><span>${info}</span></div>
-      <div class="big">Geber ist ${esc(G.players[d])}</div>
+      <div class="big">Geber ist ${esc(G.players[d])}</div>${G.cur===0&&G.drawn?'<p class="hint" style="margin:0">ausgelost</p>':''}
       <p class="hint">${esc(G.players[leftOf(G,G.cur)])} sagt zuerst an und spielt aus.</p>
-      <div class="row">${G.cur>0?'<button class="b ghost sm" data-act="sayDealer">Stand vorlesen</button>':''}${G.cur>0?'<button class="b ghost sm" data-act="undoTrick">Letzten Stich zurücknehmen</button>':''}<span class="spacer"></span><button class="b sm" data-act="beginBid">Ansagen starten</button></div>`;
+      <div class="row"><button class="b ghost sm" data-act="sayDealer">${G.cur>0?"Stand vorlesen":"Vorlesen"}</button>${G.cur>0?'<button class="b ghost sm" data-act="undoTrick">Letzten Stich zurücknehmen</button>':''}<span class="spacer"></span><button class="b sm" data-act="beginBid">Ansagen starten</button></div>`;
   } else if(G.phase==="bid"){
     const order=bidOrder(G,G.cur), k=rd.bids.filter(b=>b!=null).length, p=order[k], isD=p===d;
     const forbidden=isD?rd.cards-sumBids(rd):-1;
@@ -455,14 +499,15 @@ function renderSetup(){
   if(others.length){
     h+='<h3>Laufende Spiele</h3><div class="runlist">'+others.map(r=>`<div class="box row" style="margin:0"><div style="flex:1;min-width:0"><b>${esc(r.players.join(", "))}</b><br><span class="hint">Runde ${r.cur+1} von ${r.rounds.length} · zuletzt ${fmtDate(r.updatedAt,true)}</span></div><button class="b sm" data-act="watch" data-arg="${esc(r.id)}">Live ansehen</button>${S.canWrite?`<button class="b ghost sm" data-act="takeover" data-arg="${esc(r.id)}">Übernehmen</button><button class="b ghost sm" data-act="dropRun" data-arg="${esc(r.id)}">Verwerfen</button>`:""}</div>`).join("")+'</div>';
   }
-  h+='<h2>Neues Spiel</h2><p class="hint">4 bis 6 Spieler. Tippe die Namen in Sitzreihenfolge im Uhrzeigersinn an.</p>';
+  h+='<h2>Neues Spiel</h2><p class="hint">4 bis 6 Spieler. Namen in Sitzreihenfolge im Uhrzeigersinn eintippen, antippen oder über das Mikrofon sprechen.</p>';
   if(known.length){ h+='<h3>Bisherige Mitspieler</h3><div class="chips">'+known.map(k=>`<button class="chip" data-act="addKnown" data-arg="${esc(k.name)}" ${sel.length>=MAX_P?"disabled":""}>${esc(k.name)}${k.count?`<small>${k.count}</small>`:""}</button>`).join("")+'</div>'; }
-  h+=`<div class="addrow"><input type="text" id="newname" placeholder="Neuer Name" autocomplete="off" enterkeyhint="done" maxlength="24"><button class="b sm" data-act="addNew" ${sel.length>=MAX_P?"disabled":""}>Hinzufügen</button></div>`;
+  h+=`<div class="addrow"><input type="text" id="newname" placeholder="Neuer Name" autocomplete="off" enterkeyhint="done" maxlength="24">${SR?`<button class="b ghost sm mic ${S.rec?"on":""}" data-act="mic" aria-label="Namen sprechen" title="Namen sprechen" ${sel.length>=MAX_P?"disabled":""}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:""}<button class="b sm" data-act="addNew" ${sel.length>=MAX_P?"disabled":""}>Hinzufügen</button></div>`;
+  if(S.rec) h+='<p class="hint">Ich höre zu … Namen nacheinander sprechen, z. B. „Anna, Bernd und Clara“.</p>';
   h+=`<h3>Sitzordnung (${sel.length}/${MAX_P})</h3>`;
   if(!sel.length) h+='<p class="hint">Noch niemand ausgewählt.</p>';
-  else h+='<ol class="seat">'+sel.map((n,i)=>`<li><span class="nm">${esc(n)}</span><label><input type="radio" name="dealer" id="dealer-${i}" data-act="dealer" data-arg="${i}" ${S.setup.dealer===i?"checked":""}> gibt zuerst</label><button class="mini" data-act="up" data-arg="${i}" aria-label="nach oben" ${i===0?"disabled":""}>↑</button><button class="mini" data-act="down" data-arg="${i}" aria-label="nach unten" ${i===sel.length-1?"disabled":""}>↓</button><button class="mini" data-act="rm" data-arg="${i}" aria-label="entfernen">✕</button></li>`).join("")+'</ol>';
+  else h+='<ol class="seat">'+sel.map((n,i)=>`<li><span class="nm">${esc(n)}</span><button class="mini" data-act="up" data-arg="${i}" aria-label="nach oben" ${i===0?"disabled":""}>↑</button><button class="mini" data-act="down" data-arg="${i}" aria-label="nach unten" ${i===sel.length-1?"disabled":""}>↓</button><button class="mini" data-act="rm" data-arg="${i}" aria-label="entfernen">✕</button></li>`).join("")+'</ol>';
   if(sel.length>=MIN_P){ const m=maxCards(sel.length); h+=`<p class="hint">${buildRounds(sel.length).length} Runden: 1 bis 7 Karten, ${sel.length}× ${m} Karten ohne Trumpf, 7 bis 1 Karte.</p>`; }
-  h+=`<div class="row"><button class="b ghost sm" data-act="randomDealer" ${sel.length<2?"disabled":""}>Geber auslosen</button><span class="spacer"></span><button class="b sm" data-act="start" ${sel.length<MIN_P?"disabled":""}>Spiel starten</button></div>`;
+  h+=`<p class="hint">Der erste Geber wird beim Start ausgelost.</p><div class="row"><span class="spacer"></span><button class="b sm" data-act="start" ${sel.length<MIN_P?"disabled":""}>Geber auslosen &amp; Spiel starten</button></div>`;
   $("#main").innerHTML=h; $("#panel").hidden=true;
 }
 
@@ -582,8 +627,9 @@ document.addEventListener("click",e=>{
     case "dealer": st.dealer=+arg; saveSetup(); break;
     case "randomDealer": st.dealer=Math.floor(Math.random()*st.players.length); saveSetup(); render(); toast("Geber: "+st.players[st.dealer]); break;
     case "start": startGame(); break;
+    case "mic": listenNames(); break;
     case "beginBid": beginBidding(); break;
-    case "sayDealer": { const prev=S.speak; S.speak=true; say(leaderText(G)); S.speak=prev; break; }
+    case "sayDealer": { const prev=S.speak; S.speak=true; say([leaderText(G)].concat(dealText(G))); S.speak=prev; break; }
     case "bid": placeBid(+arg); break;
     case "undoBid": undoBid(); break;
     case "trump": setTrump(arg); break;

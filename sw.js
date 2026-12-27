@@ -1,9 +1,9 @@
 // Whist Calculator – Offline-Cache. Bei jeder neuen Version VERSION erhöhen.
-const VERSION = "whist-v1";
+const VERSION = "whist-v3";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/favicon-64.png",
-  "./fonts/pinyon-script.woff2", "./fonts/libre-franklin-400.woff2", "./fonts/libre-franklin-500.woff2",
-  "./fonts/libre-franklin-600.woff2", "./fonts/libre-franklin-700.woff2", "./lib/qrcode.js"];
+  "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-64.png",
+  "./pinyon-script.woff2", "./libre-franklin-400.woff2", "./libre-franklin-500.woff2",
+  "./libre-franklin-600.woff2", "./libre-franklin-700.woff2", "./qrcode.js"];
 const CDN = ["www.gstatic.com", "cdn.jsdelivr.net"];
 
 self.addEventListener("install", e => {
