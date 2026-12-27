@@ -310,12 +310,23 @@ function leaderText(G){
 function bidDiff(rd){ return sumBids(rd)-rd.cards; }
 function diffText(d){ const n=Math.abs(d), w=d>0?"zu viel":"zu wenig";
   return n===1?"Es ist ein Stich "+w+" angesagt":"Es sind "+n+" Stiche "+w+" angesagt"; }
+// Deutsche Stimme wählen: normale Sprecher bevorzugen, Spaß-Stimmen (z. B. „Grandma“, „Bubbles“) meiden
+const FUNNY=/albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|junior|ralph|kathy|fred|deranged|hysterical|pipe|princess/i;
+const GOOD=/anna|petra|helena|markus|yannick|viktor|martin|katja|conrad|amala|google deutsch|siri/i;
+function pickVoice(){
+  try{
+    const all=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().replace("_","-").startsWith("de"));
+    if(!all.length) return null;
+    const score=v=>(FUNNY.test(v.name)?-100:0)+(GOOD.test(v.name)?20:0)+(/premium|enhanced|natural|neural/i.test(v.name)?10:0)+(v.lang.replace("_","-")==="de-DE"?5:0)+(v.localService?1:0);
+    return all.slice().sort((a,b)=>score(b)-score(a))[0];
+  }catch(e){ return null; }
+}
 function say(text){
   clearTimeout(sayTimer);
   const parts=(Array.isArray(text)?text:[text]).filter(Boolean);
   if(!parts.length || !S.speak || !("speechSynthesis" in window)) return;
   try{ speechSynthesis.cancel();
-    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith("de"));
+    const v=pickVoice();
     parts.forEach(t=>{ const u=new SpeechSynthesisUtterance(t); u.lang="de-DE"; if(v) u.voice=v; speechSynthesis.speak(u); });
   }catch(e){}
 }

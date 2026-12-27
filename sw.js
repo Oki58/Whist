@@ -1,5 +1,5 @@
 // Whist Calculator – Offline-Cache. Bei jeder neuen Version VERSION erhöhen.
-const VERSION = "whist-v3";
+const VERSION = "whist-v4";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-64.png",
   "./pinyon-script.woff2", "./libre-franklin-400.woff2", "./libre-franklin-500.woff2",
